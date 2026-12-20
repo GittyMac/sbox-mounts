@@ -35,7 +35,7 @@ internal sealed class MeshData
 	public SubMesh[] SubMeshes { get; }
 	public BlendShape[] BlendShapes { get; }
 	public Matrix4x4[] BindPoses { get; }
-
+	public uint[] BoneNameHashes { get; }
 	public int VertexCount { get; }
 	public Vector3[] Positions { get; }
 	public Vector3[] Normals { get; }
@@ -61,7 +61,7 @@ internal sealed class MeshData
 		} );
 		BlendShapes = ReadBlendShapes( reader );
 		BindPoses = reader.Array( () => Space.ReadBindPose( reader ) );
-		reader.SkipArray( 4 ); // bone name hashes
+		BoneNameHashes = reader.Array( () => reader.UInt32() );
 		reader.Skip( 4 ); // root bone
 		reader.SkipArray( 24 ); // bone bounds
 		reader.SkipArray( 4 ); // bone weights past the fourth

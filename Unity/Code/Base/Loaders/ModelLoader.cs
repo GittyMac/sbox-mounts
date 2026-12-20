@@ -98,10 +98,25 @@ file sealed class PropBuilder( GameMount mount, ModelSource source )
 			var material = source.Shapes.Select( s => s.Shape.Surface ).FirstOrDefault( s => s is not null );
 			var body = builder.AddBody( source.Mass ?? 0, Surface.FindByName( mount.SurfaceName( material ) ) );
 			if ( root.Body is { } settings ) body.SetDamping( settings.LinearDamping, settings.AngularDamping );
-			// A prop can move even when its source prefab was static. Triangle meshes are for level geometry.
 			foreach ( var (node, shape) in source.Shapes )
-				Geometry.AddShape( body, Mesh( shape.Mesh ), shape, node.RelativeTo( root ) * size, isDynamic: true );
+				Geometry.AddShape( body, Mesh( shape.Mesh ), shape, node.RelativeTo( root ) * size, isDynamic: source.Mass is > 0 );
 		}
+		else if ( source.Parts.Count > 0 )
+		{
+			var body = builder.AddBody( source.Mass ?? 0, Surface.FindByName( mount.SurfaceName( null ) ) );
+			foreach ( var part in source.Parts )
+			{
+				var mesh = Mesh( part.Mesh );
+				if ( mesh is not { Positions.Length: > 2, Indices.Length: > 2 } ) continue;
+
+				var matrix = part.Node.RelativeTo( root ) * size;
+				var points = Array.ConvertAll( mesh.Positions, p => matrix.Transform( p ) );
+				var indices = mesh.Indices.ToArray();
+				if ( matrix.GetDeterminant() >= 0 ) Geometry.Flip( indices );
+				body.AddMesh( points, Array.ConvertAll( indices, i => (uint)i ), default );
+			}
+		}
+
 		if ( pieces > 0 )
 		{
 			builder.WithData( new ModelPropData { Health = 1, MinImpactDamageSpeed = BreakSpeed, ImpactDamage = Math.Max( (source.Mass ?? 0) / 10, 1 ) } );
