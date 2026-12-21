@@ -9,11 +9,14 @@ public sealed class Mount : GameMount
     public override long? SteamAppId => 1097150;
     protected override string DataFolder => "FallGuys_client_game_Data";
 
+	internal bool CostumesEnabled = false;
+
     internal override bool GenerateRagdolls => true;
 
 	internal override bool IsMap( string scene ) {
 		if( scene.Contains("Boot") ) return false;
 		if ( !scene.Contains( "FallGuy" ) ) return false;
+		if ( scene.Contains( "BlueJay" ) ) return false;
 		return true;
 	}
 
@@ -31,6 +34,17 @@ public sealed class Mount : GameMount
 		return _bundles;
 	}
 
+	internal bool isCostume( string name, bool isPiece ) => name.StartsWith( "CH_" ) 
+		&& ( (name.Contains( "_Top" ) || name.Contains( "_Bottom" )) 
+		|| ( !isPiece && ( name.Contains( "_MO" ) || name.Contains ( "_LOD" ) || name.Contains( "_Full" ) ) ) );
+
+	internal override bool IsModel( string name )
+	{
+		if ( isCostume( name, false ) && !CostumesEnabled ) return false;
+		if ( name.Contains( "BlueJay" ) ) return false;
+		return true;
+	}
+
 	ObjectRef baseCharacter;
 	readonly List<(ObjectRef Asset, string Name)> pendingCostumes = [];
 
@@ -45,7 +59,7 @@ public sealed class Mount : GameMount
 			return;
 		}
 
-		if ( name.StartsWith("CH_") && ( name.Contains("_Top") || name.Contains("_Bottom") ) )
+		if ( isCostume( name, true ) && CostumesEnabled )
 		{
 			if ( baseCharacter.IsNull )
 				pendingCostumes.Add( (obj, name) );
@@ -73,23 +87,8 @@ public sealed class Mount : GameMount
 		}
 		else
 		{
-			// Big TODO - Make the env material.
-			// Particularly scrolling textures, zone/translucent material, and the floor pattern.
-			var material = base.CreateMaterial( path, data );
-
-			if ( data.Texture( "_MetallicRoughness" ) is { } mrRef && LoadTexture( mrRef ) is { } mrTex )
-			{
-				material.Set( "g_bUseMetallicRoughness", true );
-				material.Set( "g_tMetallicRoughness", mrTex );
-			}
-
-			if ( data.Texture( "_MetallicSmoothness" ) is { } msRef && LoadTexture( msRef ) is { } msTex )
-			{
-				material.Set( "g_bUseMetallicSmoothness", true );
-				material.Set( "g_tMetallicSmoothness", msTex );
-			}
-
-			return material;
+			// TODO - "SY" floor shaders.
+			return FallGuyEnvMaterial.Create( this, path, data );
 		}
 	}
 

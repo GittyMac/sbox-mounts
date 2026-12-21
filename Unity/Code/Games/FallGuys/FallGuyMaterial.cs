@@ -1,5 +1,111 @@
 ﻿namespace Unity.FallGuys;
 
+internal static class FallGuyEnvMaterial
+{
+	static readonly string[] UnlitShaders = ["Unlit", "Particles", "GUI/", "UI/", "Sprites/", "TextMeshPro/", "LensFlare"];
+
+	const float TransitionSpeed = 0.15f;
+	const float BeltSpeed = 0.5f;
+
+	public static Material Create( GameMount mount, string path, MaterialData data )
+	{
+		var shader = mount.ShaderName( data.Shader );
+		if ( shader == "Skybox/Cubemap" ) return CreateSky( mount, path, data );
+		var material = Material.Create( path, "shaders/unity/fallguy_env.shader" );
+		bool unlit = UnlitShaders.Any( s => shader.Contains( s, StringComparison.OrdinalIgnoreCase ) );
+		bool additive = shader.Contains( "Additive", StringComparison.OrdinalIgnoreCase )
+			|| data.Float( "_DstBlend" ) == 1 || data.Float( "_DestinationBlend" ) == 1;
+		bool translucent = additive || data.RenderQueue >= 3000 || shader.StartsWith( "Legacy Shaders/Particles" ) || shader.StartsWith( "Mobile/Particles" )
+			|| data.Keywords.Overlaps( ["_SURFACE_TYPE_TRANSPARENT", "_ALPHABLEND_ON", "_ALPHAPREMULTIPLY_ON"] );
+		material.Set( "g_bUnlit", unlit );
+		material.SetFeature( "F_TRANSLUCENT", translucent ? 1 : 0 );
+		material.SetFeature( "F_ADDITIVE", additive ? 1 : 0 );
+		material.SetFeature( "F_ALPHA_TEST", !translucent && data.Keywords.Contains( "_ALPHATEST_ON" ) ? 1 : 0 );
+		material.SetFeature( "F_RENDER_BACKFACES", unlit || data.Float( "_Cull", 2 ) == 0 ? 1 : 0 );
+
+		var slot = data.Textures.ContainsKey( "_BaseMap" ) ? "_BaseMap" : "_MainTex";
+		material.SetTexture( mount, "g_tColor", data, slot );
+		material.SetTransform( data, slot );
+		var color = data.Color( "_BaseColor", data.Color( "_Color", Color.White ) );
+		if ( data.Colors.TryGetValue( "_TintColor", out var tint ) ) color = (tint * 2).WithAlpha( tint.a * 2 );
+		material.Set( "g_vMainColor", color.ToLinear() );
+		material.Set( "g_flAlphaTestReference", data.Float( "_Cutoff", 0.5f ) );
+		material.Set( "g_flMetalness", data.Float( "_Metallic" ) );
+		material.Set( "g_flRoughness", 1 - data.Float( "_Smoothness", data.Float( "_Glossiness", 0.5f ) ) );
+
+		var normalSlot = data.Textures.ContainsKey( "_BumpMap" ) ? "_BumpMap" : "_NormalMap";
+		if ( material.SetTexture( mount, "g_tNormal", data, normalSlot ) )
+			material.Set( "g_flNormalStrength", normalSlot == "_BumpMap" ? data.Float( "_BumpScale", 1 ) : data.Float( "_NormalScale", 1 ) );
+
+		bool hasMR = material.SetTexture( mount, "g_tMetallicRoughness", data, "_MetallicRoughness" );
+		bool hasMS = !hasMR && material.SetTexture( mount, "g_tMetallicSmoothness", data, "_MetallicSmoothness" );
+		material.Set( "g_bUseMetallicRoughness", hasMR );
+		material.Set( "g_bUseMetallicSmoothness", hasMS );
+
+		bool hasAlt = material.SetTexture( mount, "g_tAltColor", data, "_AltTex" );
+		bool hasBetween = hasAlt && material.SetTexture( mount, "g_tBetweenColor", data, "_BetweenTex" );
+		material.Set( "g_bAlternating", hasAlt );
+		material.Set( "g_bHasBetween", hasBetween );
+		if ( hasAlt )
+		{
+			material.SetTexture( mount, "g_tAltNormal", data, "_AltNormalMap" );
+			material.SetTexture( mount, "g_tAltMetallicRoughness", data, "_AltMetallicRougness" );
+			material.Set( "g_flTransitionSpeed", TransitionSpeed );
+		}
+		if ( hasBetween )
+		{
+			material.SetTexture( mount, "g_tBetweenNormal", data, "_BetweenNormalMap" );
+			material.SetTexture( mount, "g_tBetweenMetallicRoughness", data, "_BetweenMetallicRougness" );
+		}
+
+		if ( data.Float( "_ReversibleToggle", -1 ) >= 0 )
+		{
+			material.Set( "g_vScrollSpeed", new Vector2( 0, BeltSpeed ) );
+			material.Set( "g_vStartOffset", new Vector2( data.Float( "_StartOffsetU" ), data.Float( "_StartOffsetV" ) ) );
+		}
+
+		if ( data.Keywords.Contains( "_EMISSION" ) )
+		{
+			material.SetTexture( mount, "g_tEmission", data, "_EmissionMap" );
+			material.Set( "g_vEmissionColor", data.Color( "_EmissionColor", Color.Black ).ToVector() );
+		}
+		return material;
+	}
+
+	static Material CreateSky( GameMount mount, string path, MaterialData data )
+	{
+		var material = Material.Create( path, "shaders/unity/sky.shader" );
+		material.SetTexture( mount, "g_tSkyTexture", data, "_Tex" );
+		// A tint of middle grey leaves the sky as it is.
+		var tint = data.Color( "_Tint", new( 0.5f, 0.5f, 0.5f ) ).ToLinear();
+		material.Set( "g_vExposure", new Vector3( tint.x, tint.y, tint.z ) * 4.59479f * data.Float( "_Exposure", 1 ) );
+		return material;
+	}
+
+	/// <summary>Returns whether the slot has a texture. Without one it's white, like in the game, as it would be black otherwise.</summary>
+	public static bool SetTexture( this Material material, GameMount mount, string name, MaterialData data, string slot )
+	{
+		var texture = mount.LoadTexture( data.Texture( slot ) );
+		material.Set( name, texture ?? Texture.White );
+		return texture is not null;
+	}
+
+	public static void SetTransform( this Material material, MaterialData data, string slot )
+	{
+		if ( data.Textures.TryGetValue( slot, out var texture ) )
+			material.Set( "g_vTexCoordTransform", new Vector4( texture.Scale.x, texture.Scale.y, texture.Offset.x, texture.Offset.y ) );
+	}
+
+	/// <summary>Colours are stored as they look in the editor. Only those that can be brighter than white are linear.</summary>
+	public static Vector4 ToLinear( this Color color )
+	{
+		static float Linear( float c ) => c <= 0.04045f ? c / 12.92f : MathF.Pow( (c + 0.055f) / 1.055f, 2.4f );
+		return new( Linear( color.r ), Linear( color.g ), Linear( color.b ), color.a );
+	}
+
+	public static Vector3 ToVector( this Color color ) => new( color.r, color.g, color.b );
+}
+
 /// <summary>
 /// The main character material. Handles patterns, colors, and costume masks.
 /// </summary>
