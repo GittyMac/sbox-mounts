@@ -10,6 +10,7 @@ public sealed class Mount : GameMount
     protected override string DataFolder => "FallGuys_client_game_Data";
 
 	internal bool CostumesEnabled = false;
+	internal bool FilterPlayerAnimations = true;
 
     internal override bool GenerateRagdolls => true;
 
@@ -41,6 +42,7 @@ public sealed class Mount : GameMount
 	internal override bool IsModel( string name )
 	{
 		if ( isCostume( name, false ) && !CostumesEnabled ) return false;
+		if ( name.Contains( "CH_FallGuy" ) ) return false;
 		if ( name.Contains( "BlueJay" ) ) return false;
 		return true;
 	}
@@ -50,7 +52,7 @@ public sealed class Mount : GameMount
 
 	internal override void OnModel( MountContext context, ObjectRef obj, string name, string parent, ModelLoader loader )
 	{
-		if ( name.Equals("CH_FallGuy_MO") )
+		if ( name.Equals( "PB_UI_Character" ) && CostumesEnabled )
 		{
 			baseCharacter = obj;
 			foreach ( var (asset, costumeName) in pendingCostumes )
@@ -92,6 +94,34 @@ public sealed class Mount : GameMount
 		}
 	}
 
+	List<String> playerAnims = new()
+	{
+		"ArmWave_End",
+		"ArmWave_Loop",
+		"ArmWave_Start",
+		"Attempting_Grab_Run_A",
+		"Carrying_",
+		"CostumeChangeLooking",
+		"Dive",
+		"Fall_A",
+		"Getup",
+		"Grab_Hands",
+		"Hang_",
+		"Idle_",
+		"Jump_",
+		"Landing_",
+		"Loading_",
+		"Mantle_",
+		"Pushing_",
+		"Ragdoll_A",
+		"_Roll",
+		"_Run_",
+		"_Strafe",
+		"StumbleBackwards_",
+		"_Trapeze",
+		"_Walk_"
+	};
+
 	List<AnimationData> cachedClips;
 	internal override IEnumerable<AnimationData> MoreClips( SceneNode character )
 	{
@@ -128,7 +158,8 @@ public sealed class Mount : GameMount
 				try
 				{
 					var clip = new AnimationData( new( file, id ) );
-					if ( !clip.Name.StartsWith( "FG_" ) ) continue;
+					if ( !clip.Name.StartsWith( "FG_" ) 
+						|| ( FilterPlayerAnimations && !playerAnims.Any( anim => clip.Name.Contains(anim) ) ) ) continue;
 					result.Add( clip );
 				}
 				catch ( Exception ex )

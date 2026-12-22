@@ -10,7 +10,7 @@ internal static class FallGuyEnvMaterial
 	public static Material Create( GameMount mount, string path, MaterialData data )
 	{
 		var shader = mount.ShaderName( data.Shader );
-		if ( shader == "Skybox/Cubemap" ) return CreateSky( mount, path, data );
+		if ( shader == "Skybox/Cubemap" || path.Contains( "Skybox" ) ) return CreateSky( mount, path, data );
 		var material = Material.Create( path, "shaders/unity/fallguy_env.shader" );
 		bool unlit = UnlitShaders.Any( s => shader.Contains( s, StringComparison.OrdinalIgnoreCase ) );
 		bool additive = shader.Contains( "Additive", StringComparison.OrdinalIgnoreCase )
@@ -79,8 +79,9 @@ internal static class FallGuyEnvMaterial
 
 	static Material CreateSky( GameMount mount, string path, MaterialData data )
 	{
-		var material = Material.Create( path, "shaders/unity/sky.shader" );
-		material.SetTexture( mount, "g_tSkyTexture", data, "_Tex" );
+		var material = Material.Create( path, "shaders/unity/fallguy_sky.shader" );
+		var slot = data.Textures.ContainsKey( "_SkyTex" ) ? "_SkyTex" : "_MainTex";
+		material.SetTexture( mount, "g_tSkyTexture", data, slot );
 		// A tint of middle grey leaves the sky as it is.
 		var tint = data.Color( "_Tint", new( 0.5f, 0.5f, 0.5f ) ).ToLinear();
 		material.Set( "g_vExposure", new Vector3( tint.x, tint.y, tint.z ) * 4.59479f * data.Float( "_Exposure", 1 ) );
