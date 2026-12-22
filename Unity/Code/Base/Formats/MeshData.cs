@@ -22,6 +22,8 @@ internal sealed class MeshData
 		Tangent,
 		Color,
 		TexCoord0,
+		TexCoord1,
+		TexCoord2,
 		BlendWeight = 12,
 		BlendIndices = 13
 	}
@@ -42,6 +44,8 @@ internal sealed class MeshData
 	public Vector4[] Tangents { get; }
 	public Color32[] Colors { get; }
 	public Vector2[] TexCoords { get; }
+	public Vector2[] TexCoords2 { get; }
+	public Vector2[] TexCoords3 { get; }
 	public Skin[] Skins { get; }
 
 	/// <summary>Triangle list that indexes the whole vertex buffer.</summary>
@@ -104,7 +108,9 @@ internal sealed class MeshData
 			Normals = UnpackNormals( normals, normalSigns );
 			Tangents = UnpackTangents( tangents, tangentSigns );
 			Colors = UnpackColors( colors );
-			TexCoords = UnpackTexCoords( uvs, uvInfo );
+			TexCoords = UnpackTexCoords( uvs, uvInfo, 0 );
+			TexCoords2 = UnpackTexCoords( uvs, uvInfo, 1 );
+			TexCoords3 = UnpackTexCoords( uvs, uvInfo, 2 );
 			Skins = UnpackSkins( weights, boneIndices );
 		}
 		else
@@ -115,6 +121,8 @@ internal sealed class MeshData
 			Tangents = Read( Channel.Tangent, v => new Vector4( v.X, v.Y, v.Z, v.W ) );
 			Colors = Read( Channel.Color, v => new Color( v.X, v.Y, v.Z, v.W ).ToColor32() );
 			TexCoords = Read( Channel.TexCoord0, v => new Vector2( v.X, v.Y ) );
+			TexCoords2 = Read( Channel.TexCoord1, v => new Vector2( v.X, v.Y ) );
+			TexCoords3 = Read( Channel.TexCoord2, v => new Vector2( v.X, v.Y ) );
 
 			var indices = Read( Channel.BlendIndices, v => v );
 			if ( indices is not null )
@@ -303,14 +311,25 @@ internal sealed class MeshData
 		return colors;
 	}
 
-	Vector2[] UnpackTexCoords( PackedBits values, uint info )
+	Vector2[] UnpackTexCoords( PackedBits values, uint info, int channel )
 	{
-		// The low nibble describes UV0, the only channel in our vertex layout.
-		if ( values.Count == 0 || (info & 4) == 0 ) return null;
-		int dimension = (int)(info & 3) + 1;
+		uint bits = info >> (channel * 4);
+		if ( values.Count == 0 || (bits & 4) == 0 ) return null;
+
+		int start = 0;
+		for ( int c = 0; c < channel; c++ )
+		{
+			uint earlier = info >> (c * 4);
+			if ( (earlier & 4) != 0 ) start += VertexCount * ((int)(earlier & 3) + 1);
+		}
+
+		int dimension = (int)(bits & 3) + 1;
 		var uv = new Vector2[VertexCount];
 		for ( int i = 0; i < uv.Length; i++ )
-			uv[i] = new( values.Float( i * dimension ), dimension > 1 ? values.Float( i * dimension + 1 ) : 0 );
+		{
+			int index = start + i * dimension;
+			uv[i] = new( values.Float( index ), dimension > 1 ? values.Float( index + 1 ) : 0 );
+		}
 		return uv;
 	}
 

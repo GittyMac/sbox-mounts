@@ -3,6 +3,7 @@ import sbox.surface.v1;
 public struct FallGuyEnvVaryings
 {
 	public float4 Color : COLOR0;
+	public float2 Uv3 : TEXCOORD2;
 }
 
 [Stream( Stream.Color )]
@@ -18,7 +19,9 @@ public struct FallGuyEnv : ISurface
 	bool Water;
 
 	[Srgb, TextureAttribute( "RepresentativeTexture" )] Texture2D Color;
+	float ColorUV;
 	Texture2D Normal;
+	float NormalUV;
 	Texture2D GlossMap;
 	Texture2D OcclusionMap;
 	bool UseGlossMap;
@@ -35,6 +38,7 @@ public struct FallGuyEnv : ISurface
 	Texture2D MetallicRoughness;
 	bool UseMetallicSmoothness;
 	Texture2D MetallicSmoothness;
+	float MetalUV;
 	float Metalness;
 	float Roughness = 0.5;
 	float AlphaTestReference = 0.5;
@@ -92,11 +96,28 @@ public struct FallGuyEnv : ISurface
 		return ComputeNormalFromRGTexture( float2( packed.r * packed.a, packed.g ) );
 	}
 
+	float2 PickUV( float2 uv, float2 uv2, float2 uv3, float uvChoice )
+	{
+		switch( int(uvChoice) )
+		{
+			case 1:
+				return uv2;
+			case 2:
+				return uv3;
+			default:
+				return uv;
+		}
+	}
+
 	public void Evaluate( SurfaceInput<Varyings> i, inout SurfaceOutput o )
 	{
 		float t = 1 - abs( frac( i.Time * TransitionSpeed ) * 2 - 1 );
 		float2 scroll = frac( StartOffset + i.Time * ScrollSpeed );
+
 		float2 uv = i.Uv * TexCoordTransform.xy + TexCoordTransform.zw + scroll;
+		float2 uv2 = i.Uv2 * TexCoordTransform.xy + TexCoordTransform.zw;
+		float2 uv3 = i.Varyings.Uv3 * TexCoordTransform.xy + TexCoordTransform.zw;
+
 		float3 strength = float3( NormalStrength, NormalStrength, 1 );
 		float4 color;
 		if ( Water )
@@ -111,9 +132,9 @@ public struct FallGuyEnv : ISurface
 		}
 		else
 		{
-			color = SampleColor( i, uv, t ) * MainColor;
+			color = SampleColor( i, PickUV( uv, uv2, uv3, ColorUV ), t ) * MainColor;
 			if ( Unlit ) color *= i.Varyings.Color;
-			if ( NormalStrength != 0 ) o.Normal = i.ToWorld( SampleNormal( i, uv, t ) * strength );
+			if ( NormalStrength != 0 ) o.Normal = i.ToWorld( SampleNormal( i, PickUV( uv, uv2, uv3, NormalUV ), t ) * strength );
 		}
 
 		o.Albedo = color.rgb * i.VertexTint.rgb;
@@ -123,18 +144,18 @@ public struct FallGuyEnv : ISurface
 		o.Roughness = Roughness;
 		if ( UseMetallicRoughness )
 		{
-			float4 mr = i.Sample( MetallicRoughness, uv );
+			float4 mr = i.Sample( MetallicRoughness, PickUV( uv, uv2, uv3, MetalUV ) );
 			if ( Alternating )
 			{
-				mr = lerp( mr, i.Sample( BetweenMetallicRoughness, uv ), BetweenWeight( t ) );
-				mr = lerp( mr, i.Sample( AltMetallicRoughness, uv ), AltWeight( t ) );
+				mr = lerp( mr, i.Sample( BetweenMetallicRoughness, PickUV( uv, uv2, uv3, MetalUV ) ), BetweenWeight( t ) );
+				mr = lerp( mr, i.Sample( AltMetallicRoughness, PickUV( uv, uv2, uv3, MetalUV ) ), AltWeight( t ) );
 			}
 			o.Metalness = Unlit ? 0 : mr.r;
 			o.Roughness = mr.g;
 		}
 		else if ( UseMetallicSmoothness )
 		{
-			float4 ms = i.Sample( MetallicSmoothness, uv );
+			float4 ms = i.Sample( MetallicSmoothness, PickUV( uv, uv2, uv3, MetalUV ) );
 			o.Metalness = Unlit ? 0 : ms.r;
 			o.Roughness = 1.0 - ms.g;
 		}

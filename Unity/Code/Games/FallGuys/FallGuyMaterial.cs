@@ -44,7 +44,7 @@ internal static class FallGuyEnvMaterial
 
 		bool hasAlt = material.SetTexture( mount, "g_tAltColor", data, "_AltTex" );
 		bool hasBetween = hasAlt && material.SetTexture( mount, "g_tBetweenColor", data, "_BetweenTex" );
-		material.Set( "g_bAlternating", hasAlt );
+		material.Set( "g_bAlternating", false );
 		material.Set( "g_bHasBetween", hasBetween );
 		if ( hasAlt )
 		{
@@ -69,6 +69,11 @@ internal static class FallGuyEnvMaterial
 			material.SetTexture( mount, "g_tEmission", data, "_EmissionMap" );
 			material.Set( "g_vEmissionColor", data.Color( "_EmissionColor", Color.Black ).ToVector() );
 		}
+
+		material.Set( "g_flColorUV", data.Float( "_UVSecAlbedo", 0f ) );
+		material.Set( "g_flNormalUV", data.Float( "_UVSecNormalMap", 0f ) );
+		material.Set( "g_flMetalUV", data.Float( "_UVSecMetallicSmoothness", 0f ) );
+
 		return material;
 	}
 
