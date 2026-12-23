@@ -163,7 +163,7 @@ public sealed class Mount : GameMount
 				}
 				catch ( Exception ex )
 				{
-					Log.Info( "Anim Failed to Load. Skipping..." );
+					Log.Trace( ex.Message );
 				}
 			}
 		}

@@ -11,7 +11,7 @@ internal static class ResourceIndex
 		var managers = mount.Data.File( "globalgamemanagers" );
 		var settings = managers.All( ClassId.PlayerSettings ).First();
 		var guid = Convert.ToHexString( managers.Open( settings.Id, 16 ).Take( 16 ) );
-		var key = $"unity:{mount.Ident}:v84:{guid}";
+		var key = $"unity:{mount.Ident}:v14:{guid}";
 		if ( bundles.Length > 0 )
 		{
 			var names = bundles.Select( path => $"{path}:{storage.FileSize( path )}" );
@@ -77,7 +77,6 @@ internal static class ResourceIndex
 		var manifest = mount.Data.File( file.Name + ".sharedAssets" );
 		foreach ( var bundle in manifest.All( ClassId.AssetBundle ) )
 		{
-			Log.Info( $"AssetBundle object in {file.Name}" );
 			try
 			{
 				var reader = bundle.Open();
