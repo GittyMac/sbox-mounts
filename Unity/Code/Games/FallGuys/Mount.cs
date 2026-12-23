@@ -89,7 +89,6 @@ public sealed class Mount : GameMount
 		}
 		else
 		{
-			// TODO - "SY" floor shaders.
 			return FallGuyEnvMaterial.Create( this, path, data );
 		}
 	}

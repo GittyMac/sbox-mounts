@@ -59,6 +59,10 @@ public struct FallGuyEnv : ISurface
 	float2 StartOffset;
 	bool Reversible;
 
+	// Translucent Elements (Stub)
+	bool IsHolowall;
+	bool IsZone;
+
 	float BetweenWidth = 0.5;
 
 	float BetweenWeight( float t )
@@ -161,6 +165,10 @@ public struct FallGuyEnv : ISurface
 		}
 		if ( OcclusionStrength != 0 )
 			o.AmbientOcclusion = lerp( 1.0, i.Sample( OcclusionMap, uv ).g, OcclusionStrength );
+		if (IsHolowall)
+			o.Opacity = 0.6;
+		if (IsZone)
+			o.Opacity = 0;
 		o.Emission = i.Sample( Emission, uv ).rgb * EmissionColor;
 		o.Unlit = Unlit;
 		o.Additive = Additive;

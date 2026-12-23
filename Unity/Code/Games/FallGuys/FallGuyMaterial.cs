@@ -1,5 +1,8 @@
 ﻿namespace Unity.FallGuys;
 
+/// <summary>
+/// The environment material. Handles most other materials from the mount.
+/// </summary>
 internal static class FallGuyEnvMaterial
 {
 	static readonly string[] UnlitShaders = ["Unlit", "Particles", "GUI/", "UI/", "Sprites/", "TextMeshPro/", "LensFlare"];
@@ -14,10 +17,13 @@ internal static class FallGuyEnvMaterial
 		var material = Material.Create( path, "shaders/unity/fallguy_env.shader" );
 		bool unlit = UnlitShaders.Any( s => shader.Contains( s, StringComparison.OrdinalIgnoreCase ) );
 		bool additive = shader.Contains( "Additive", StringComparison.OrdinalIgnoreCase )
-			|| data.Float( "_DstBlend" ) == 1 || data.Float( "_DestinationBlend" ) == 1;
+			|| data.Float( "_DstBlend" ) == 1 || data.Float( "_DestinationBlend" ) == 1 ||
+			data.Float( "_Transparency", 0 ) == 1.0f;
 		bool translucent = additive || data.RenderQueue >= 3000 || shader.StartsWith( "Legacy Shaders/Particles" ) || shader.StartsWith( "Mobile/Particles" )
 			|| data.Keywords.Overlaps( ["_SURFACE_TYPE_TRANSPARENT", "_ALPHABLEND_ON", "_ALPHAPREMULTIPLY_ON"] );
+		//bool water = path.Contains( "VFX_Water" );
 		material.Set( "g_bUnlit", unlit );
+		//material.Set( "g_bWater", water );
 		material.SetFeature( "F_TRANSLUCENT", translucent ? 1 : 0 );
 		material.SetFeature( "F_ADDITIVE", additive ? 1 : 0 );
 		material.SetFeature( "F_ALPHA_TEST", !translucent && data.Keywords.Contains( "_ALPHATEST_ON" ) ? 1 : 0 );
@@ -70,6 +76,9 @@ internal static class FallGuyEnvMaterial
 			material.Set( "g_vEmissionColor", data.Color( "_EmissionColor", Color.Black ).ToVector() );
 		}
 
+		material.Set( "g_bIsHolowall", path.Contains( "Holowall" ) );
+		material.Set( "g_bIsZone", path.Contains( "GravityZone" ) || path.Contains( "_Lights_", StringComparison.OrdinalIgnoreCase ) );
+
 		material.Set( "g_flColorUV", data.Float( "_UVSecAlbedo", 0f ) );
 		material.Set( "g_flNormalUV", data.Float( "_UVSecNormalMap", 0f ) );
 		material.Set( "g_flMetalUV", data.Float( "_UVSecMetallicSmoothness", 0f ) );
@@ -82,9 +91,52 @@ internal static class FallGuyEnvMaterial
 		var material = Material.Create( path, "shaders/unity/fallguy_sky.shader" );
 		var slot = data.Textures.ContainsKey( "_SkyTex" ) ? "_SkyTex" : "_MainTex";
 		material.SetTexture( mount, "g_tSkyTexture", data, slot );
+		if ( data.Textures.TryGetValue( slot, out var skyTexture ) )
+		{
+			material.Set( "g_vSkyScale", skyTexture.Scale );
+		}
 		// A tint of middle grey leaves the sky as it is.
 		var tint = data.Color( "_Tint", new( 0.5f, 0.5f, 0.5f ) ).ToLinear();
 		material.Set( "g_vExposure", new Vector3( tint.x, tint.y, tint.z ) * 4.59479f * data.Float( "_Exposure", 1 ) );
+
+		var isGrayscale = data.Textures.ContainsKey( "_Noise" );
+		var useNoise = isGrayscale || data.Textures.ContainsKey( "_NoiseTex" );
+		var useStars = data.Textures.ContainsKey( "_StarsTex" );
+
+		material.Set( "g_bGrayscaleSky", isGrayscale );
+		material.Set( "g_bUseNoise", useNoise );
+		material.Set( "g_bUseStars", useStars );
+
+		if ( isGrayscale )
+		{
+			var sky = data.Color( "_SkyColor", new( 1f, 1f, 1f ) ).ToLinear();
+			var horizon = data.Color( "_HorizonColor", new( 1f, 1f, 1f ) ).ToLinear();
+			material.Set( "g_vSkyColor", new Vector3( sky.x, sky.y, sky.z ) );
+			material.Set( "g_vHorizonColor", new Vector3( horizon.x, horizon.y, horizon.z ) );
+			material.Set( "g_flGlowIntensity", data.Float( "_GlowIntensity", 0f ) );
+		}
+
+		if ( useNoise )
+		{
+			material.SetTexture( mount, "g_tNoiseTexture", data, isGrayscale ? "_Noise" : "_NoiseTex" );
+			material.Set( "g_flAuroraDistort", data.Float( "_AuroraDistort", 0f ) );
+			material.Set( "g_flAuroraIntensity", data.Float( "_AuroraIntensity", 1f ) );
+			material.Set( "g_flNoiseFrequency", data.Float( "_NoiseFrequency", 1f ) );
+			material.Set( "g_flAnimationSpeed", data.Float( "_AnimationSpeed", 1f ) );
+			material.Set( "g_flNoiseGradientMultiplier", data.Float( "_NoiseGradientMultiplier", 1f ) );
+		}
+
+		if ( useStars )
+		{
+			material.SetTexture( mount, "g_tStarsTexture", data, "_StarsTex" );
+			material.Set( "g_flStarsIntensity", data.Float( "_StarsIntensity", 1f ) );
+			material.Set( "g_flStarsMaskMinValue", data.Float( "_StarsMaskMinValue", 0f ) );
+			if ( data.Textures.TryGetValue( "_StarsTex", out var starsTexture ) )
+			{
+				material.Set( "g_vStarsScale", starsTexture.Scale );
+			}
+		}
+
 		return material;
 	}
 
